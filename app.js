@@ -277,6 +277,9 @@ async function init() {
                 companies = data.companies || [];
                 products = data.products || {};
                 productCodes = data.productCodes || {};
+                if (typeof loadProductCodesFromSupabase === 'function' && isSupabaseReady()) {
+                    productCodes = await loadProductCodesFromSupabase();
+                }
                 debugLog('Supabase data loaded', { companies: companies.length, products: Object.keys(products).length });
             } else {
                 debugLog('Supabase not ready, falling back to localStorage');
