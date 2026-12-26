@@ -2071,6 +2071,7 @@ async function approveInvoiceImport() {
     const company=document.getElementById('invoiceCompany').value.trim()||document.getElementById('invoiceCustomCompany').value.trim();
     if(!company){showToast('Select or enter a company.','error');return;}
     const selected=invoiceImportRows.filter(r=>r.selected); if(!selected.length){showToast('Select at least one row.','error');return;}
+    if(selected.some(r=>r.productCode&&!r.databaseProductName)){showToast('A product code was not found in the selected company. Check the product code in Supabase before importing.','error');return;}
     if(selected.some(r=>!r.looseOnly&&!(+r.packSize>0))){showToast('Enter a pack size or mark the row Loose Only.','error');return;}
     const btn=document.getElementById('invoiceAddSelected');btn.disabled=true;btn.textContent='Adding…';
     try {
