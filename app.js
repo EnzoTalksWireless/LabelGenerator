@@ -291,6 +291,7 @@ async function init() {
     }
     
     setupEventListeners();
+    setupInvoiceImport();
     
     // Check for auto-saved labels on startup
     checkAutoSaveOnStartup();
@@ -1939,3 +1940,146 @@ function escapeHtml(text) {
 
 // Initialize on load
 document.addEventListener('DOMContentLoaded', init);
+
+
+// ============ PURCHASE INVOICE IMPORT ============
+let invoiceImportRows = [], invoiceImportRowsRead = 0, invoiceImportFilter = 'all', invoiceImportIncludeBonus = false;
+function normalizeInvoiceText(v) { return String(v == null ? '' : v).trim().toUpperCase().replace(/\s+/g, ' '); }
+function invoiceNumber(v) { const n = typeof v === 'number' ? v : parseFloat(String(v == null ? '' : v).replace(/,/g, '').trim()); return Number.isFinite(n) ? n : 0; }
+function invoiceExpiry(v) {
+    if (v === '' || v == null) return '';
+    let d = null;
+    if (v instanceof Date && !isNaN(v)) d = v;
+    else if (typeof v === 'number') { const p = XLSX.SSF.parse_date_code(v); if (p) d = new Date(p.y, p.m - 1, p.d); }
+    else {
+        const s = String(v).trim(), iso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/), dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/);
+        if (iso) d = new Date(+iso[1], +iso[2] - 1, +iso[3]);
+        else if (dmy) { let y = +dmy[3]; if (y < 100) y += 2000; d = new Date(y, +dmy[2] - 1, +dmy[1]); }
+        else { const parsed = new Date(s); if (!isNaN(parsed)) d = parsed; }
+    }
+    if (!d || isNaN(d)) return String(v).trim();
+    return formatExpiryToMonthYear([String(d.getDate()).padStart(2,'0'), String(d.getMonth()+1).padStart(2,'0'), d.getFullYear()].join('-'));
+}
+function invoiceCache() { try { return JSON.parse(localStorage.getItem('lg_invoice_pack_sizes') || '{}'); } catch (_) { return {}; } }
+function cacheInvoicePack(company, product, size) { const c = invoiceCache(); c[normalizeInvoiceText(company)+'||'+normalizeInvoiceText(product)] = Number(size); localStorage.setItem('lg_invoice_pack_sizes', JSON.stringify(c)); }
+async function loadInvoicePackSizes(company) {
+    const sizes = {}, c = invoiceCache(), prefix = normalizeInvoiceText(company)+'||';
+    Object.keys(c).forEach(k => { if (k.startsWith(prefix)) sizes[k.slice(prefix.length)] = Number(c[k]) || 0; });
+    if (typeof loadPackSizesFromSupabase === 'function' && isSupabaseReady()) {
+        try { const remote = await loadPackSizesFromSupabase(company); Object.entries(remote).forEach(([p,n]) => { if (+n > 0) { sizes[normalizeInvoiceText(p)] = +n; cacheInvoicePack(company,p,n); } }); }
+        catch (e) { console.warn('Pack-size lookup unavailable; using local cache.', e.message); }
+    }
+    return sizes;
+}
+function openInvoiceImportPicker() { document.getElementById('importPurchaseInvoice').click(); }
+async function handlePurchaseInvoiceFile(event) {
+    const file = event.target.files && event.target.files[0]; event.target.value = ''; if (!file) return;
+    if (!/\.xlsx$/i.test(file.name)) { showToast('Please select a .xlsx invoice file.', 'error'); return; }
+    try {
+        const wb = XLSX.read(await file.arrayBuffer(), {type:'array', cellDates:true});
+        if (!wb.SheetNames.length) throw new Error('Workbook has no sheets.');
+        const records = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {defval:'', raw:true});
+        if (!records.length) throw new Error('No invoice rows found.');
+        const headers = {};
+        Object.keys(records[0]).forEach(k => headers[String(k).trim().replace(/[\r\n]+/g,' ').replace(/\s+/g,' ').toLowerCase()] = k);
+        const required = ['item name','batch no','expiry date','mrp','rate','stock qty','bonus qty'];
+        const missing = required.filter(k => headers[k] === undefined);
+        if (missing.length) throw new Error('Missing columns: '+missing.join(', '));
+        const get = (r,k) => r[headers[k]];
+        const groups = new Map(); let read = 0;
+        records.forEach((r,i) => {
+            const rawName = String(get(r,'item name') || '').trim(), batch = String(get(r,'batch no') || '').trim();
+            if (!rawName && !batch) return; if (!rawName || !batch) return; read++;
+            const name = rawName.replace(/^\s*\d+\s*\/\s*/,'').replace(/\s+/g,' ');
+            const rate = invoiceNumber(get(r,'rate')), mrp = invoiceNumber(get(r,'mrp')), expiry = invoiceExpiry(get(r,'expiry date'));
+            const key = normalizeInvoiceText(name)+'||'+normalizeInvoiceText(batch);
+            if (!groups.has(key)) groups.set(key,{id:'inv'+i,productName:name,batch,expiry,rate,mrp,stockQty:0,bonusQty:0,warningReasons:[],packSize:0,looseOnly:false,selected:false,retailPrice:(mrp>0?mrp:rate*100/85).toFixed(2)});
+            const row = groups.get(key);
+            if (Math.abs(row.rate-rate) > 0.00001 && !row.warningReasons.includes('Different trade prices')) row.warningReasons.push('Different trade prices');
+            if (normalizeInvoiceText(row.expiry)!==normalizeInvoiceText(expiry) && !row.warningReasons.includes('Different expiry dates')) row.warningReasons.push('Different expiry dates');
+            row.stockQty += invoiceNumber(get(r,'stock qty')); row.bonusQty += invoiceNumber(get(r,'bonus qty'));
+        });
+        if (!groups.size) throw new Error('No valid product + batch rows found.');
+        const companySelect = document.getElementById('invoiceCompany'), current = companyInput.value.trim();
+        companySelect.innerHTML = '<option value="">-- Select Company --</option>'+companies.map(c=>'<option value="'+escapeHtml(c)+'">'+escapeHtml(c)+'</option>').join('');
+        companySelect.value = companies.includes(current) ? current : '';
+        document.getElementById('invoiceCustomCompany').value = current && !companies.includes(current) ? current : '';
+        invoiceImportRows = Array.from(groups.values()); invoiceImportRowsRead = read; invoiceImportFilter = 'all'; invoiceImportIncludeBonus = false;
+        document.getElementById('invoiceIncludeBonus').checked = false; document.getElementById('invoiceSavePackSizes').checked = true;
+        const sizes = await loadInvoicePackSizes(companySelect.value || current);
+        invoiceImportRows.forEach(r=>{ r.packSize=sizes[normalizeInvoiceText(r.productName)]||0; r.selected=r.packSize>0; });
+        renderInvoiceReview();
+        document.getElementById('invoiceReviewBackdrop').classList.remove('hidden');
+        document.getElementById('invoiceReviewModal').classList.remove('hidden');
+    } catch(e) { console.error('Purchase invoice import failed:',e); showToast('Invoice import failed: '+e.message,'error'); }
+}
+function invoiceQty(r) { return r.stockQty+(invoiceImportIncludeBonus?r.bonusQty:0); }
+function invoiceStatus(r) { return r.warningReasons.length?'warning':(r.looseOnly||+r.packSize>0?'ready':'needs'); }
+function invoiceQtyDisplay(r) {
+    const q=invoiceQty(r), p=+r.packSize||0; if(r.looseOnly)return q+' LOOSE'; if(!p)return 'Enter pack size';
+    const c=Math.floor(q/p), l=q%p; return c&&l?'Q='+c+'x'+p+', '+l+' LOOSE':c?'Q='+c+'x'+p:'Q='+l+' LOOSE';
+}
+function renderInvoiceReview() {
+    const body=document.getElementById('invoiceReviewBody'); if(!body)return;
+    const ready=invoiceImportRows.filter(r=>invoiceStatus(r)==='ready').length, needs=invoiceImportRows.filter(r=>invoiceStatus(r)==='needs').length, warns=invoiceImportRows.filter(r=>r.warningReasons.length).length;
+    document.getElementById('invoiceRowsRead').textContent=invoiceImportRowsRead; document.getElementById('invoiceUniqueRows').textContent=invoiceImportRows.length;
+    document.getElementById('invoiceReadyCount').textContent=ready; document.getElementById('invoiceNeedsCount').textContent=needs; document.getElementById('invoiceWarningsCount').textContent=warns;
+    document.querySelectorAll('[data-invoice-filter]').forEach(b=>{const active=b.dataset.invoiceFilter===invoiceImportFilter;b.classList.toggle('bg-amber-600',active);b.classList.toggle('text-white',active);b.classList.toggle('bg-stone-100',!active);});
+    const rows=invoiceImportRows.filter(r=>invoiceImportFilter==='all'||invoiceStatus(r)===invoiceImportFilter);
+    body.innerHTML=rows.map(r=>{
+        const status=invoiceStatus(r), label=r.warningReasons.length?'Warning: '+r.warningReasons.join('; '):status==='needs'?'Needs Pack Size':'Ready';
+        return '<tr data-invoice-row="'+r.id+'" class="border-b border-stone-100 align-top"><td class="p-2"><input type="checkbox" data-field="selected" '+(r.selected?'checked':'')+'></td>'+
+        '<td class="p-2 min-w-56 font-medium">'+escapeHtml(r.productName)+'</td><td class="p-2">'+escapeHtml(r.batch)+'</td><td class="p-2">'+escapeHtml(r.expiry||'—')+'</td>'+
+        '<td class="p-2 text-right">'+invoiceQty(r)+'</td><td class="p-2"><input data-field="packSize" type="number" min="1" value="'+(r.packSize||'')+'" placeholder="Size" class="w-20 px-2 py-1 border rounded '+(!r.packSize&&!r.looseOnly?'border-amber-500 bg-amber-50':'border-stone-300')+'"></td>'+
+        '<td data-quantity class="p-2 min-w-36 text-indigo-700 font-semibold">'+escapeHtml(invoiceQtyDisplay(r))+'</td><td class="p-2">'+r.rate.toFixed(2)+'</td>'+
+        '<td class="p-2"><input data-field="retailPrice" type="number" min="0" step=".01" value="'+Number(r.retailPrice||0).toFixed(2)+'" class="w-24 px-2 py-1 border rounded"></td>'+
+        '<td class="p-2 min-w-32"><label class="flex gap-1 text-xs mb-1"><input data-field="looseOnly" type="checkbox" '+(r.looseOnly?'checked':'')+'> Loose Only</label>'+
+        '<span class="inline-block px-2 py-1 rounded text-xs '+(r.warningReasons.length?'bg-amber-100 text-amber-800':status==='needs'?'bg-rose-100 text-rose-700':'bg-emerald-100 text-emerald-700')+'">'+(r.warningReasons.length?'Warning':status==='needs'?'Needs Pack Size':'Ready')+'</span>'+
+        (r.warningReasons.length?'<div class="text-xs text-amber-800 mt-1">'+escapeHtml(r.warningReasons.join('; '))+'</div>':'')+'</td></tr>';
+    }).join('')||'<tr><td colspan="10" class="p-6 text-center text-stone-400">No rows in this filter.</td></tr>';
+    document.getElementById('invoiceAddSelected').textContent='Add Selected to Labels ('+invoiceImportRows.filter(r=>r.selected).length+')';
+}
+function handleInvoiceReviewChange(e) {
+    const field=e.target.dataset.field; if(!field)return; const tr=e.target.closest('[data-invoice-row]'), row=invoiceImportRows.find(r=>r.id===tr.dataset.invoiceRow); if(!row)return;
+    if(field==='selected')row.selected=e.target.checked;
+    if(field==='packSize'){row.packSize=Math.max(0,parseInt(e.target.value,10)||0);if(row.packSize>0&&!row.warningReasons.length)row.selected=true;renderInvoiceReview();return;}
+    if(field==='retailPrice')row.retailPrice=e.target.value;
+    if(field==='looseOnly'){row.looseOnly=e.target.checked;if(row.looseOnly)row.selected=true;renderInvoiceReview();return;}
+    document.getElementById('invoiceAddSelected').textContent='Add Selected to Labels ('+invoiceImportRows.filter(r=>r.selected).length+')';
+}
+async function approveInvoiceImport() {
+    const company=document.getElementById('invoiceCompany').value.trim()||document.getElementById('invoiceCustomCompany').value.trim();
+    if(!company){showToast('Select or enter a company.','error');return;}
+    const selected=invoiceImportRows.filter(r=>r.selected); if(!selected.length){showToast('Select at least one row.','error');return;}
+    if(selected.some(r=>!r.looseOnly&&!(+r.packSize>0))){showToast('Enter a pack size or mark the row Loose Only.','error');return;}
+    const btn=document.getElementById('invoiceAddSelected');btn.disabled=true;btn.textContent='Adding…';
+    try {
+        await addCompanyToDB(company); const additions=[];
+        for(const r of selected){
+            await addProductToDB(company,r.productName); const q=invoiceQty(r), p=r.looseOnly?0:+r.packSize;
+            additions.push({company_name:company,product_name:r.productName,received_date:'',cartons:r.looseOnly?0:Math.floor(q/p),pack_size:p,loose_pieces:r.looseOnly?q:q%p,batch:r.batch,expiry:r.expiry,price:Math.max(0,invoiceNumber(r.retailPrice))});
+            if(document.getElementById('invoiceSavePackSizes').checked&&p>0)cacheInvoicePack(company,r.productName,p);
+        }
+        if(document.getElementById('invoiceSavePackSizes').checked&&typeof savePackSizesToSupabase==='function'&&isSupabaseReady()){
+            const pack=selected.filter(r=>+r.packSize>0).map(r=>({product_name:r.productName,pack_size:+r.packSize}));
+            if(pack.length)try{await savePackSizesToSupabase(company,pack);}catch(e){console.warn('Supabase pack-size save failed; local fallback retained.',e.message);}
+        }
+        labelsData.push(...additions);autoSaveLabels();updateUI();closeInvoiceReview();showToast('Added '+additions.length+' invoice labels.','success');
+    } catch(e){console.error('Invoice approval failed:',e);showToast('Import approval failed: '+e.message,'error');}
+    finally{btn.disabled=false;btn.textContent='Add Selected to Labels';}
+}
+function closeInvoiceReview(){document.getElementById('invoiceReviewBackdrop').classList.add('hidden');document.getElementById('invoiceReviewModal').classList.add('hidden');invoiceImportRows=[];}
+function setupInvoiceImport(){
+    document.getElementById('importPurchaseInvoice').addEventListener('change',handlePurchaseInvoiceFile);
+    const body=document.getElementById('invoiceReviewBody');body.addEventListener('input',handleInvoiceReviewChange);body.addEventListener('change',handleInvoiceReviewChange);
+    document.getElementById('invoiceIncludeBonus').addEventListener('change',e=>{invoiceImportIncludeBonus=e.target.checked;renderInvoiceReview();});
+    document.querySelectorAll('[data-invoice-filter]').forEach(b=>b.addEventListener('click',()=>{invoiceImportFilter=b.dataset.invoiceFilter;renderInvoiceReview();}));
+    document.getElementById('invoiceAddSelected').addEventListener('click',approveInvoiceImport);
+    document.getElementById('invoiceCloseReview').addEventListener('click',closeInvoiceReview);
+    document.getElementById('invoiceReviewBackdrop').addEventListener('click',closeInvoiceReview);
+    document.getElementById('invoiceCustomCompany').addEventListener('input',e=>{if(e.target.value.trim())document.getElementById('invoiceCompany').value='';});
+    document.getElementById('invoiceCompany').addEventListener('change',async e=>{
+        if(e.target.value)document.getElementById('invoiceCustomCompany').value='';
+        const sizes=await loadInvoicePackSizes(e.target.value);invoiceImportRows.forEach(r=>{r.packSize=sizes[normalizeInvoiceText(r.productName)]||0;r.selected=r.packSize>0;});renderInvoiceReview();
+    });
+}
