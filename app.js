@@ -2042,7 +2042,7 @@ function renderInvoiceReview() {
 function handleInvoiceReviewChange(e) {
     const field=e.target.dataset.field; if(!field)return; const tr=e.target.closest('[data-invoice-row]'), row=invoiceImportRows.find(r=>r.id===tr.dataset.invoiceRow); if(!row)return;
     if(field==='selected')row.selected=e.target.checked;
-    if(field==='packSize'){row.packSize=Math.max(0,parseInt(e.target.value,10)||0);if(row.packSize>0&&!row.warningReasons.length)row.selected=true;renderInvoiceReview();return;}
+    if(field==='packSize'){row.packSize=Math.max(0,parseInt(e.target.value,10)||0);if(row.packSize>0&&!row.warningReasons.length)row.selected=true;const q=tr.querySelector('[data-quantity]');if(q)q.textContent=invoiceQtyDisplay(row);if(e.type==='input'){document.getElementById('invoiceAddSelected').textContent='Add Selected to Labels ('+invoiceImportRows.filter(r=>r.selected).length+')';return;}renderInvoiceReview();return;}
     if(field==='retailPrice')row.retailPrice=e.target.value;
     if(field==='looseOnly'){row.looseOnly=e.target.checked;if(row.looseOnly)row.selected=true;renderInvoiceReview();return;}
     document.getElementById('invoiceAddSelected').textContent='Add Selected to Labels ('+invoiceImportRows.filter(r=>r.selected).length+')';
