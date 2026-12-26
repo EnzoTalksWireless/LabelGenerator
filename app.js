@@ -2070,6 +2070,7 @@ async function approveInvoiceImport() {
 }
 function closeInvoiceReview(){document.getElementById('invoiceReviewBackdrop').classList.add('hidden');document.getElementById('invoiceReviewModal').classList.add('hidden');invoiceImportRows=[];}
 function setupInvoiceImport(){
+    document.getElementById('openInvoiceImportButton').addEventListener('click', openInvoiceImportPicker);
     document.getElementById('importPurchaseInvoice').addEventListener('change',handlePurchaseInvoiceFile);
     const body=document.getElementById('invoiceReviewBody');body.addEventListener('input',handleInvoiceReviewChange);body.addEventListener('change',handleInvoiceReviewChange);
     document.getElementById('invoiceIncludeBonus').addEventListener('change',e=>{invoiceImportIncludeBonus=e.target.checked;renderInvoiceReview();});
