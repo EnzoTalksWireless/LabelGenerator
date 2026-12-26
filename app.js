@@ -2014,9 +2014,9 @@ async function handlePurchaseInvoiceFile(event) {
             if (!codeCell && !legacyItemName && !batch) return;
             if ((!codeCell && !legacyItemName) || !batch) return;
             read++;
-            const legacyCodeMatch = legacyItemName.match(/^\\s*(\\d+)\\s*\\/\\s*/);
-            const productCode = normalizeProductCode(codeCell || (legacyCodeMatch ? legacyCodeMatch[1] : /^\\d+$/.test(legacyItemName) ? legacyItemName : ''));
-            const name = codeCell ? '' : legacyItemName.replace(/^\\s*\\d+\\s*\\/\\s*/,'').replace(/\\s+/g,' ');
+            const legacyCodeMatch = legacyItemName.match(/^\${ch}*(\${ch}+)\${ch}*\${ch}\${ch}*/);
+            const productCode = normalizeProductCode(codeCell || (legacyCodeMatch ? legacyCodeMatch[1] : /^\${ch}+$/.test(legacyItemName) ? legacyItemName : ''));
+            const name = codeCell ? '' : legacyItemName.replace(/^\${ch}*\${ch}+\${ch}*\${ch}\${ch}*/,'').replace(/\${ch}+/g,' ');
             const rate = invoiceNumber(get(r,'rate')), mrp = invoiceNumber(get(r,'mrp')), expiry = invoiceExpiry(get(r,'expiry date'));
             const key = (productCode || normalizeInvoiceText(name))+'||'+normalizeInvoiceText(batch);
             if (!groups.has(key)) groups.set(key,{id:'inv'+i,productCode,importedProductName:name,productName:name,batch,expiry,rate,mrp,stockQty:0,bonusQty:0,warningReasons:[],packSize:0,looseOnly:false,selected:false,retailPrice:(mrp>0?mrp:rate*100/85).toFixed(2)});
