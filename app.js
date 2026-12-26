@@ -1951,6 +1951,36 @@ document.addEventListener('DOMContentLoaded', init);
 let invoiceImportRows = [], invoiceImportRowsRead = 0, invoiceImportFilter = 'all', invoiceImportIncludeBonus = false;
 function normalizeInvoiceText(v) { return String(v == null ? '' : v).trim().toUpperCase().replace(/\s+/g, ' '); }
 function normalizeProductCode(v) { const digits = String(v == null ? '' : v).trim().replace(/\.0$/, ''); if (!/^\d+$/.test(digits)) return digits.toUpperCase(); return digits.replace(/^0+(?=\d)/, ''); }
+function detectInvoiceCompanyFromCodes(rows) {
+    // Vote for companies using every code that can be matched. A code shared by
+    // multiple companies gives each owner a fractional vote instead of blocking
+    // detection for the entire invoice.
+    const scores = new Map();
+    let matchedCodes = 0;
+    for (const row of rows) {
+        const code = normalizeProductCode(row.productCode);
+        if (!code) continue;
+        const owners = Object.keys(productCodes).filter(company =>
+            productCodes[company] && Object.prototype.hasOwnProperty.call(productCodes[company], code)
+        );
+        if (!owners.length) continue;
+        matchedCodes++;
+        const vote = 1 / owners.length;
+        owners.forEach(company => scores.set(company, (scores.get(company) || 0) + vote));
+    }
+    if (!matchedCodes || !scores.size) return '';
+
+    const ranked = [...scores.entries()].sort((a, b) => b[1] - a[1]);
+    const [bestCompany, bestScore] = ranked[0];
+    const secondScore = ranked.length > 1 ? ranked[1][1] : 0;
+
+    // Require a clear winner with at least 60% of the total company votes.
+    // This still detects invoices with a few unknown/shared codes, while
+    // avoiding an arbitrary selection when the evidence is evenly split.
+    const totalScore = ranked.reduce((sum, entry) => sum + entry[1], 0);
+    if (bestScore <= secondScore || bestScore / totalScore < 0.6) return '';
+    return bestCompany;
+}
 function applyInvoiceProductCodeMatches(company) {
     const companyCodes = productCodes[company] || {};
     invoiceImportRows.forEach(row => {
@@ -1959,7 +1989,8 @@ function applyInvoiceProductCodeMatches(company) {
         row.databaseProductName = matchedName || '';
         row.productName = matchedName || row.importedProductName;
         row.warningReasons = row.warningReasons.filter(reason => reason !== 'Product code not found in database');
-        if (code && !matchedName) row.warningReasons.push('Product code not found in database');
+        // Do not report a failed match until a company has actually been selected.
+        if (code && company && !matchedName) row.warningReasons.push('Product code not found in database');
     });
 }
 function invoiceNumber(v) { const n = typeof v === 'number' ? v : parseFloat(String(v == null ? '' : v).replace(/,/g, '').trim()); return Number.isFinite(n) ? n : 0; }
@@ -1977,15 +2008,19 @@ function invoiceExpiry(v) {
     if (!d || isNaN(d)) return String(v).trim();
     return formatExpiryToMonthYear([String(d.getDate()).padStart(2,'0'), String(d.getMonth()+1).padStart(2,'0'), d.getFullYear()].join('-'));
 }
-function invoiceCache() { try { return JSON.parse(localStorage.getItem('lg_invoice_pack_sizes') || '{}'); } catch (_) { return {}; } }
-function cacheInvoicePack(company, product, size) { const c = invoiceCache(); c[normalizeInvoiceText(company)+'||'+normalizeInvoiceText(product)] = Number(size); localStorage.setItem('lg_invoice_pack_sizes', JSON.stringify(c)); }
 async function loadInvoicePackSizes(company) {
-    const sizes = {}, c = invoiceCache(), prefix = normalizeInvoiceText(company)+'||';
-    Object.keys(c).forEach(k => { if (k.startsWith(prefix)) sizes[k.slice(prefix.length)] = Number(c[k]) || 0; });
-    if (typeof loadPackSizesFromSupabase === 'function' && isSupabaseReady()) {
-        try { const remote = await loadPackSizesFromSupabase(company); Object.entries(remote).forEach(([p,n]) => { if (+n > 0) { sizes[normalizeInvoiceText(p)] = +n; cacheInvoicePack(company,p,n); } }); }
-        catch (e) { console.warn('Pack-size lookup unavailable; using local cache.', e.message); }
+    if (STORAGE_MODE !== 'supabase' || typeof isSupabaseReady !== 'function' || !isSupabaseReady()) {
+        throw new Error('Supabase is not connected. Pack sizes cannot be loaded from the database.');
     }
+    if (typeof loadPackSizesFromSupabase !== 'function') {
+        throw new Error('The Supabase pack-size reader is unavailable.');
+    }
+    // Supabase is the source of truth. Never hydrate pack sizes from browser storage.
+    const remote = await loadPackSizesFromSupabase(company);
+    const sizes = {};
+    Object.entries(remote || {}).forEach(([productName, packSize]) => {
+        if (Number(packSize) > 0) sizes[normalizeInvoiceText(productName)] = Number(packSize);
+    });
     return sizes;
 }
 function openInvoiceImportPicker() { document.getElementById('importPurchaseInvoice').click(); }
@@ -2028,12 +2063,15 @@ async function handlePurchaseInvoiceFile(event) {
         if (!groups.size) throw new Error('No valid product + batch rows found.');
         const companySelect = document.getElementById('invoiceCompany'), current = companyInput.value.trim();
         companySelect.innerHTML = '<option value="">-- Select Company --</option>'+companies.map(c=>'<option value="'+escapeHtml(c)+'">'+escapeHtml(c)+'</option>').join('');
-        companySelect.value = companies.includes(current) ? current : '';
-        document.getElementById('invoiceCustomCompany').value = current && !companies.includes(current) ? current : '';
-        invoiceImportRows = Array.from(groups.values()); invoiceImportRowsRead = read; invoiceImportFilter = 'all'; invoiceImportIncludeBonus = false;
+        invoiceImportRows = Array.from(groups.values());
+        const detectedCompany = detectInvoiceCompanyFromCodes(invoiceImportRows);
+        const selectedCompany = (companies.includes(detectedCompany) ? detectedCompany : '') || (companies.includes(current) ? current : '');
+        companySelect.value = selectedCompany;
+        document.getElementById('invoiceCustomCompany').value = !selectedCompany && current && !companies.includes(current) ? current : '';
+        invoiceImportRowsRead = read; invoiceImportFilter = 'all'; invoiceImportIncludeBonus = false;
         document.getElementById('invoiceIncludeBonus').checked = false; document.getElementById('invoiceSavePackSizes').checked = true;
-        applyInvoiceProductCodeMatches(companySelect.value || current);
-        const sizes = await loadInvoicePackSizes(companySelect.value || current);
+        applyInvoiceProductCodeMatches(selectedCompany);
+        const sizes = selectedCompany ? await loadInvoicePackSizes(selectedCompany) : {};
         invoiceImportRows.forEach(r=>{ r.packSize=sizes[normalizeInvoiceText(r.productName)]||0; r.selected=r.packSize>0; });
         renderInvoiceReview();
         document.getElementById('invoiceReviewBackdrop').classList.remove('hidden');
@@ -2086,11 +2124,24 @@ async function approveInvoiceImport() {
         for(const r of selected){
             await addProductToDB(company,r.productName); const q=invoiceQty(r), p=r.looseOnly?0:+r.packSize;
             additions.push({company_name:company,product_name:r.productName,received_date:'',cartons:r.looseOnly?0:Math.floor(q/p),pack_size:p,loose_pieces:r.looseOnly?q:q%p,batch:r.batch,expiry:r.expiry,price:Math.max(0,invoiceNumber(r.retailPrice))});
-            if(document.getElementById('invoiceSavePackSizes').checked&&p>0)cacheInvoicePack(company,r.productName,p);
         }
-        if(document.getElementById('invoiceSavePackSizes').checked&&typeof savePackSizesToSupabase==='function'&&isSupabaseReady()){
+        if(document.getElementById('invoiceSavePackSizes').checked){
+            if(STORAGE_MODE !== 'supabase' || typeof isSupabaseReady !== 'function' || !isSupabaseReady()) {
+                throw new Error('Supabase is not connected. Pack sizes were NOT saved. Please refresh and try again.');
+            }
+            if(typeof savePackSizesToSupabase !== 'function') {
+                throw new Error('The Supabase pack-size writer is unavailable. Pack sizes were NOT saved.');
+            }
             const pack=selected.filter(r=>+r.packSize>0).map(r=>({product_name:r.productName,pack_size:+r.packSize}));
-            if(pack.length)try{await savePackSizesToSupabase(company,pack);}catch(e){console.warn('Supabase pack-size save failed; local fallback retained.',e.message);}
+            if(pack.length){
+                try {
+                    const savedCount = await savePackSizesToSupabase(company, pack);
+                    if (savedCount !== pack.length) throw new Error('Saved '+savedCount+' of '+pack.length+' pack sizes.');
+                } catch (e) {
+                    console.error('Supabase pack-size save failed:', e);
+                    throw new Error('Pack sizes could not be saved to Supabase: '+e.message);
+                }
+            }
         }
         labelsData.push(...additions);autoSaveLabels();updateUI();closeInvoiceReview();showToast('Added '+additions.length+' invoice labels.','success');
     } catch(e){console.error('Invoice approval failed:',e);showToast('Import approval failed: '+e.message,'error');}
