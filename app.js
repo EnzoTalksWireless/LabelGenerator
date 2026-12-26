@@ -1951,6 +1951,23 @@ document.addEventListener('DOMContentLoaded', init);
 let invoiceImportRows = [], invoiceImportRowsRead = 0, invoiceImportFilter = 'all', invoiceImportIncludeBonus = false;
 function normalizeInvoiceText(v) { return String(v == null ? '' : v).trim().toUpperCase().replace(/\s+/g, ' '); }
 function normalizeProductCode(v) { const digits = String(v == null ? '' : v).trim().replace(/\.0$/, ''); if (!/^\d+$/.test(digits)) return digits.toUpperCase(); return digits.replace(/^0+(?=\d)/, ''); }
+function detectInvoiceCompanyFromCodes(rows) {
+    const detectedCompanies = new Set();
+    let codesChecked = 0;
+    for (const row of rows) {
+        const code = normalizeProductCode(row.productCode);
+        if (!code) continue;
+        const owners = Object.keys(productCodes).filter(company =>
+            productCodes[company] && Object.prototype.hasOwnProperty.call(productCodes[company], code)
+        );
+        // Only auto-select when every code resolves uniquely to the same company.
+        if (owners.length !== 1) return '';
+        detectedCompanies.add(owners[0]);
+        codesChecked++;
+        if (detectedCompanies.size > 1) return '';
+    }
+    return codesChecked > 0 && detectedCompanies.size === 1 ? [...detectedCompanies][0] : '';
+}
 function applyInvoiceProductCodeMatches(company) {
     const companyCodes = productCodes[company] || {};
     invoiceImportRows.forEach(row => {
@@ -1959,7 +1976,8 @@ function applyInvoiceProductCodeMatches(company) {
         row.databaseProductName = matchedName || '';
         row.productName = matchedName || row.importedProductName;
         row.warningReasons = row.warningReasons.filter(reason => reason !== 'Product code not found in database');
-        if (code && !matchedName) row.warningReasons.push('Product code not found in database');
+        // Do not report a failed match until a company has actually been selected.
+        if (code && company && !matchedName) row.warningReasons.push('Product code not found in database');
     });
 }
 function invoiceNumber(v) { const n = typeof v === 'number' ? v : parseFloat(String(v == null ? '' : v).replace(/,/g, '').trim()); return Number.isFinite(n) ? n : 0; }
@@ -2028,12 +2046,15 @@ async function handlePurchaseInvoiceFile(event) {
         if (!groups.size) throw new Error('No valid product + batch rows found.');
         const companySelect = document.getElementById('invoiceCompany'), current = companyInput.value.trim();
         companySelect.innerHTML = '<option value="">-- Select Company --</option>'+companies.map(c=>'<option value="'+escapeHtml(c)+'">'+escapeHtml(c)+'</option>').join('');
-        companySelect.value = companies.includes(current) ? current : '';
-        document.getElementById('invoiceCustomCompany').value = current && !companies.includes(current) ? current : '';
-        invoiceImportRows = Array.from(groups.values()); invoiceImportRowsRead = read; invoiceImportFilter = 'all'; invoiceImportIncludeBonus = false;
+        invoiceImportRows = Array.from(groups.values());
+        const detectedCompany = detectInvoiceCompanyFromCodes(invoiceImportRows);
+        const selectedCompany = (companies.includes(detectedCompany) ? detectedCompany : '') || (companies.includes(current) ? current : '');
+        companySelect.value = selectedCompany;
+        document.getElementById('invoiceCustomCompany').value = !selectedCompany && current && !companies.includes(current) ? current : '';
+        invoiceImportRowsRead = read; invoiceImportFilter = 'all'; invoiceImportIncludeBonus = false;
         document.getElementById('invoiceIncludeBonus').checked = false; document.getElementById('invoiceSavePackSizes').checked = true;
-        applyInvoiceProductCodeMatches(companySelect.value || current);
-        const sizes = await loadInvoicePackSizes(companySelect.value || current);
+        applyInvoiceProductCodeMatches(selectedCompany);
+        const sizes = selectedCompany ? await loadInvoicePackSizes(selectedCompany) : {};
         invoiceImportRows.forEach(r=>{ r.packSize=sizes[normalizeInvoiceText(r.productName)]||0; r.selected=r.packSize>0; });
         renderInvoiceReview();
         document.getElementById('invoiceReviewBackdrop').classList.remove('hidden');
