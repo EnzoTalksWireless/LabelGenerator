@@ -368,3 +368,8 @@ input:disabled {
         margin: 0 10px;
     }
 }
+
+
+/* Purchase invoice review modal */
+#invoiceReviewModal input:focus-visible,#invoiceReviewModal button:focus-visible,#invoiceReviewModal select:focus-visible{outline:2px solid #d97706;outline-offset:2px}
+@media(max-width:640px){#invoiceReviewModal{inset:.35rem}}
