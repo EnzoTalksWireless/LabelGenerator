@@ -260,9 +260,25 @@ async function loadPackSizesFromSupabase(companyName) {
     if(error)throw error;
     const sizes={};(data||[]).forEach(row=>{if(row.pack_size!=null&&Number(row.pack_size)>0)sizes[row.product_name]=Number(row.pack_size);});return sizes;
 }
-async function savePackSizesToSupabase(companyName,packRecords) {
-    if(!isSupabaseReady()||!companyName||!packRecords||!packRecords.length)return 0;
-    const records=packRecords.filter(r=>r.product_name&&Number(r.pack_size)>0).map(r=>({company_name:companyName,product_name:r.product_name,pack_size:Number(r.pack_size)}));
-    if(!records.length)return 0;
-    const {error}=await supabaseClient.from('products').upsert(records,{onConflict:'company_name,product_name'});if(error)throw error;return records.length;
+async function savePackSizesToSupabase(companyName, packRecords) {
+    if (!isSupabaseReady()) throw new Error('Supabase is not initialized');
+    if (!companyName || !Array.isArray(packRecords) || !packRecords.length) return 0;
+    const records = packRecords
+        .filter(record => record.product_name && Number(record.pack_size) > 0)
+        .map(record => ({ product_name: String(record.product_name), pack_size: Number(record.pack_size) }));
+    let savedCount = 0;
+    for (const record of records) {
+        const { data, error } = await supabaseClient
+            .from('products')
+            .update({ pack_size: record.pack_size })
+            .eq('company_name', companyName)
+            .eq('product_name', record.product_name)
+            .select('product_name');
+        if (error) throw error;
+        if (!data || data.length === 0) {
+            throw new Error('Could not find product "' + record.product_name + '" under "' + companyName + '" to save its pack size.');
+        }
+        savedCount += data.length;
+    }
+    return savedCount;
 }
