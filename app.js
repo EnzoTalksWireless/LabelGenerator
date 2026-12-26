@@ -2048,12 +2048,12 @@ async function handlePurchaseInvoiceFile(event) {
         companySelect.innerHTML = '<option value="">-- Select Company --</option>'+companies.map(c=>'<option value="'+escapeHtml(c)+'">'+escapeHtml(c)+'</option>').join('');
         invoiceImportRows = Array.from(groups.values());
         const detectedCompany = detectInvoiceCompanyFromCodes(invoiceImportRows);
-        const selectedCompany = detectedCompany || (companies.includes(current) ? current : '');
+        const selectedCompany = (companies.includes(detectedCompany) ? detectedCompany : '') || (companies.includes(current) ? current : '');
         companySelect.value = selectedCompany;
         document.getElementById('invoiceCustomCompany').value = !selectedCompany && current && !companies.includes(current) ? current : '';
         invoiceImportRowsRead = read; invoiceImportFilter = 'all'; invoiceImportIncludeBonus = false;
         document.getElementById('invoiceIncludeBonus').checked = false; document.getElementById('invoiceSavePackSizes').checked = true;
-        applyInvoiceProductCodeMatches(selectedCompany || (selectedCompany ? '' : ''));
+        applyInvoiceProductCodeMatches(selectedCompany);
         const sizes = selectedCompany ? await loadInvoicePackSizes(selectedCompany) : {};
         invoiceImportRows.forEach(r=>{ r.packSize=sizes[normalizeInvoiceText(r.productName)]||0; r.selected=r.packSize>0; });
         renderInvoiceReview();
