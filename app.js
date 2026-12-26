@@ -2124,7 +2124,15 @@ async function approveInvoiceImport() {
         }
         if(document.getElementById('invoiceSavePackSizes').checked&&typeof savePackSizesToSupabase==='function'&&isSupabaseReady()){
             const pack=selected.filter(r=>+r.packSize>0).map(r=>({product_name:r.productName,pack_size:+r.packSize}));
-            if(pack.length)try{await savePackSizesToSupabase(company,pack);}catch(e){console.warn('Supabase pack-size save failed; local fallback retained.',e.message);}
+            if(pack.length){
+                try {
+                    const savedCount = await savePackSizesToSupabase(company, pack);
+                    if (savedCount < pack.length) throw new Error('Only '+savedCount+' of '+pack.length+' pack sizes were saved.');
+                } catch (e) {
+                    console.error('Supabase pack-size save failed:', e);
+                    throw new Error('Pack sizes could not be saved to the database: '+e.message);
+                }
+            }
         }
         labelsData.push(...additions);autoSaveLabels();updateUI();closeInvoiceReview();showToast('Added '+additions.length+' invoice labels.','success');
     } catch(e){console.error('Invoice approval failed:',e);showToast('Import approval failed: '+e.message,'error');}
