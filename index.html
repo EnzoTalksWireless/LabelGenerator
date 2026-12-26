@@ -30,7 +30,7 @@
 
         <!-- Horizontal Form Section -->
         <div class="bg-stone-50 rounded-lg shadow-md p-4 mb-6 border border-stone-200">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-3"><h2 class="text-lg font-semibold text-stone-700 border-b border-stone-200 pb-2 flex-1">Label Details</h2><input type="file" id="importPurchaseInvoice" accept=".xlsx" class="hidden"><button type="button" onclick="openInvoiceImportPicker()" class="bg-emerald-700 text-white py-1.5 px-3 rounded-md text-xs font-semibold hover:bg-emerald-800">Import Invoice (.xlsx)</button></div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3"><h2 class="text-lg font-semibold text-stone-700 border-b border-stone-200 pb-2 flex-1">Label Details</h2><input type="file" id="importPurchaseInvoice" accept=".xlsx" class="hidden"><button type="button" id="openInvoiceImportButton" class="bg-emerald-700 text-white py-1.5 px-3 rounded-md text-xs font-semibold hover:bg-emerald-800">Import Invoice (.xlsx)</button></div>
             
             <form id="labelForm" class="space-y-3">
                 <!-- Row 1: Company, Product, Date (flexible grid) -->
@@ -402,6 +402,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="supabase-client.js"></script>
+    <script src="product-code-client.js"></script>
     <script src="app.js"></script>
 </body>
 </html>
