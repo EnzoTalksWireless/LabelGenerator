@@ -1952,21 +1952,34 @@ let invoiceImportRows = [], invoiceImportRowsRead = 0, invoiceImportFilter = 'al
 function normalizeInvoiceText(v) { return String(v == null ? '' : v).trim().toUpperCase().replace(/\s+/g, ' '); }
 function normalizeProductCode(v) { const digits = String(v == null ? '' : v).trim().replace(/\.0$/, ''); if (!/^\d+$/.test(digits)) return digits.toUpperCase(); return digits.replace(/^0+(?=\d)/, ''); }
 function detectInvoiceCompanyFromCodes(rows) {
-    const detectedCompanies = new Set();
-    let codesChecked = 0;
+    // Vote for companies using every code that can be matched. A code shared by
+    // multiple companies gives each owner a fractional vote instead of blocking
+    // detection for the entire invoice.
+    const scores = new Map();
+    let matchedCodes = 0;
     for (const row of rows) {
         const code = normalizeProductCode(row.productCode);
         if (!code) continue;
         const owners = Object.keys(productCodes).filter(company =>
             productCodes[company] && Object.prototype.hasOwnProperty.call(productCodes[company], code)
         );
-        // Only auto-select when every code resolves uniquely to the same company.
-        if (owners.length !== 1) return '';
-        detectedCompanies.add(owners[0]);
-        codesChecked++;
-        if (detectedCompanies.size > 1) return '';
+        if (!owners.length) continue;
+        matchedCodes++;
+        const vote = 1 / owners.length;
+        owners.forEach(company => scores.set(company, (scores.get(company) || 0) + vote));
     }
-    return codesChecked > 0 && detectedCompanies.size === 1 ? [...detectedCompanies][0] : '';
+    if (!matchedCodes || !scores.size) return '';
+
+    const ranked = [...scores.entries()].sort((a, b) => b[1] - a[1]);
+    const [bestCompany, bestScore] = ranked[0];
+    const secondScore = ranked.length > 1 ? ranked[1][1] : 0;
+
+    // Require a clear winner with at least 60% of the total company votes.
+    // This still detects invoices with a few unknown/shared codes, while
+    // avoiding an arbitrary selection when the evidence is evenly split.
+    const totalScore = ranked.reduce((sum, entry) => sum + entry[1], 0);
+    if (bestScore <= secondScore || bestScore / totalScore < 0.6) return '';
+    return bestCompany;
 }
 function applyInvoiceProductCodeMatches(company) {
     const companyCodes = productCodes[company] || {};
