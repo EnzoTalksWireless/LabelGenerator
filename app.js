@@ -2008,15 +2008,20 @@ function invoiceExpiry(v) {
     if (!d || isNaN(d)) return String(v).trim();
     return formatExpiryToMonthYear([String(d.getDate()).padStart(2,'0'), String(d.getMonth()+1).padStart(2,'0'), d.getFullYear()].join('-'));
 }
-function invoiceCache() { try { return JSON.parse(localStorage.getItem('lg_invoice_pack_sizes') || '{}'); } catch (_) { return {}; } }
-function cacheInvoicePack(company, product, size) { const c = invoiceCache(); c[normalizeInvoiceText(company)+'||'+normalizeInvoiceText(product)] = Number(size); localStorage.setItem('lg_invoice_pack_sizes', JSON.stringify(c)); }
 async function loadInvoicePackSizes(company) {
-    const sizes = {}, c = invoiceCache(), prefix = normalizeInvoiceText(company)+'||';
-    Object.keys(c).forEach(k => { if (k.startsWith(prefix)) sizes[k.slice(prefix.length)] = Number(c[k]) || 0; });
-    if (typeof loadPackSizesFromSupabase === 'function' && isSupabaseReady()) {
-        try { const remote = await loadPackSizesFromSupabase(company); Object.entries(remote).forEach(([p,n]) => { if (+n > 0) { sizes[normalizeInvoiceText(p)] = +n; cacheInvoicePack(company,p,n); } }); }
-        catch (e) { console.warn('Pack-size lookup unavailable; using local cache.', e.message); }
+    if (STORAGE_MODE !== 'supabase' || typeof isSupabaseReady !== 'function' || !isSupabaseReady()) {
+        throw new Error('Supabase is not connected. Pack sizes cannot be loaded from the database.');
     }
+    if (typeof loadPackSizesFromSupabase !== 'function') {
+        throw new Error('The Supabase pack-size reader is unavailable.');
+    }
+
+    // Supabase is the source of truth. Never hydrate pack sizes from browser storage.
+    const remote = await loadPackSizesFromSupabase(company);
+    const sizes = {};
+    Object.entries(remote || {}).forEach(([productName, packSize]) => {
+        if (Number(packSize) > 0) sizes[normalizeInvoiceText(productName)] = Number(packSize);
+    });
     return sizes;
 }
 function openInvoiceImportPicker() { document.getElementById('importPurchaseInvoice').click(); }
@@ -2120,17 +2125,22 @@ async function approveInvoiceImport() {
         for(const r of selected){
             await addProductToDB(company,r.productName); const q=invoiceQty(r), p=r.looseOnly?0:+r.packSize;
             additions.push({company_name:company,product_name:r.productName,received_date:'',cartons:r.looseOnly?0:Math.floor(q/p),pack_size:p,loose_pieces:r.looseOnly?q:q%p,batch:r.batch,expiry:r.expiry,price:Math.max(0,invoiceNumber(r.retailPrice))});
-            if(document.getElementById('invoiceSavePackSizes').checked&&p>0)cacheInvoicePack(company,r.productName,p);
         }
-        if(document.getElementById('invoiceSavePackSizes').checked&&typeof savePackSizesToSupabase==='function'&&isSupabaseReady()){
+        if(document.getElementById('invoiceSavePackSizes').checked){
+            if(STORAGE_MODE !== 'supabase' || typeof isSupabaseReady !== 'function' || !isSupabaseReady()) {
+                throw new Error('Supabase is not connected. Pack sizes were NOT saved. Please refresh and try again.');
+            }
+            if(typeof savePackSizesToSupabase !== 'function') {
+                throw new Error('The Supabase pack-size writer is unavailable. Pack sizes were NOT saved.');
+            }
             const pack=selected.filter(r=>+r.packSize>0).map(r=>({product_name:r.productName,pack_size:+r.packSize}));
             if(pack.length){
                 try {
                     const savedCount = await savePackSizesToSupabase(company, pack);
-                    if (savedCount < pack.length) throw new Error('Only '+savedCount+' of '+pack.length+' pack sizes were saved.');
+                    if (savedCount !== pack.length) throw new Error('Saved '+savedCount+' of '+pack.length+' pack sizes.');
                 } catch (e) {
                     console.error('Supabase pack-size save failed:', e);
-                    throw new Error('Pack sizes could not be saved to the database: '+e.message);
+                    throw new Error('Pack sizes could not be saved to Supabase: '+e.message);
                 }
             }
         }
