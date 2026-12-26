@@ -248,4 +248,21 @@ if (typeof window !== 'undefined') {
     window.importCompaniesToSupabase = importCompaniesToSupabase;
     window.importProductsToSupabase = importProductsToSupabase;
     window.migrateLocalStorageToSupabase = migrateLocalStorageToSupabase;
+    window.loadPackSizesFromSupabase = loadPackSizesFromSupabase;
+    window.savePackSizesToSupabase = savePackSizesToSupabase;
+}
+
+
+// Optional carton-size memory for purchase invoice imports.
+async function loadPackSizesFromSupabase(companyName) {
+    if (!isSupabaseReady()) return {};
+    const {data,error}=await supabaseClient.from('products').select('product_name, pack_size').eq('company_name',companyName);
+    if(error)throw error;
+    const sizes={};(data||[]).forEach(row=>{if(row.pack_size!=null&&Number(row.pack_size)>0)sizes[row.product_name]=Number(row.pack_size);});return sizes;
+}
+async function savePackSizesToSupabase(companyName,packRecords) {
+    if(!isSupabaseReady()||!companyName||!packRecords||!packRecords.length)return 0;
+    const records=packRecords.filter(r=>r.product_name&&Number(r.pack_size)>0).map(r=>({company_name:companyName,product_name:r.product_name,pack_size:Number(r.pack_size)}));
+    if(!records.length)return 0;
+    const {error}=await supabaseClient.from('products').upsert(records,{onConflict:'company_name,product_name'});if(error)throw error;return records.length;
 }
