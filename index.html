@@ -30,7 +30,7 @@
 
         <!-- Horizontal Form Section -->
         <div class="bg-stone-50 rounded-lg shadow-md p-4 mb-6 border border-stone-200">
-            <h2 class="text-lg font-semibold mb-3 text-stone-700 border-b border-stone-200 pb-2">Label Details</h2>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3"><h2 class="text-lg font-semibold text-stone-700 border-b border-stone-200 pb-2 flex-1">Label Details</h2><input type="file" id="importPurchaseInvoice" accept=".xlsx" class="hidden"><button type="button" onclick="openInvoiceImportPicker()" class="bg-emerald-700 text-white py-1.5 px-3 rounded-md text-xs font-semibold hover:bg-emerald-800">Import Invoice (.xlsx)</button></div>
             
             <form id="labelForm" class="space-y-3">
                 <!-- Row 1: Company, Product, Date (flexible grid) -->
@@ -228,6 +228,20 @@
             </div>
         </div>
     </div>
+
+
+    <div id="invoiceReviewBackdrop" class="hidden fixed inset-0 bg-black/50 z-[70]"></div>
+    <section id="invoiceReviewModal" class="hidden fixed inset-3 md:inset-6 z-[71] bg-stone-50 rounded-xl shadow-2xl border border-stone-300 overflow-hidden flex flex-col">
+      <div class="flex justify-between items-center p-4 border-b bg-white"><div><h2 class="font-bold text-lg text-stone-800">Review Purchase Invoice</h2><p class="text-xs text-stone-500">Inspect merged batches and quantities before adding labels.</p></div><button id="invoiceCloseReview" class="text-2xl text-stone-500">×</button></div>
+      <div class="p-4 space-y-3 overflow-y-auto">
+       <div class="grid grid-cols-2 md:grid-cols-5 gap-2">
+        <div class="bg-white border rounded p-2 text-xs">Rows read<strong id="invoiceRowsRead" class="block text-base">0</strong></div><div class="bg-white border rounded p-2 text-xs">Unique batches<strong id="invoiceUniqueRows" class="block text-base">0</strong></div><div class="bg-white border rounded p-2 text-xs">Ready<strong id="invoiceReadyCount" class="block text-base text-emerald-700">0</strong></div><div class="bg-white border rounded p-2 text-xs">Needs Pack Size<strong id="invoiceNeedsCount" class="block text-base text-rose-700">0</strong></div><div class="bg-white border rounded p-2 text-xs">Warnings<strong id="invoiceWarningsCount" class="block text-base text-amber-700">0</strong></div>
+       </div>
+       <div class="flex flex-wrap items-end gap-3"><label class="text-xs">Company<select id="invoiceCompany" class="block mt-1 px-2 py-2 border rounded bg-white min-w-48"><option value="">-- Select Company --</option></select></label><label class="text-xs">Or enter company<input id="invoiceCustomCompany" class="block mt-1 px-2 py-2 border rounded" placeholder="Company name"></label><label class="text-xs flex gap-2"><input id="invoiceIncludeBonus" type="checkbox"> Include Bonus Qty</label><label class="text-xs flex gap-2"><input id="invoiceSavePackSizes" type="checkbox" checked> Save Pack Sizes for Future Imports</label></div>
+       <div class="flex flex-wrap gap-2"><button data-invoice-filter="all" class="px-3 py-1.5 rounded-full text-xs bg-amber-600 text-white">All</button><button data-invoice-filter="ready" class="px-3 py-1.5 rounded-full text-xs bg-stone-100">Ready</button><button data-invoice-filter="needs" class="px-3 py-1.5 rounded-full text-xs bg-stone-100">Needs Pack Size</button><button data-invoice-filter="warning" class="px-3 py-1.5 rounded-full text-xs bg-stone-100">Warnings</button></div>
+       <div class="overflow-auto border rounded-lg bg-white max-h-[55vh]"><table class="w-full text-xs text-left whitespace-nowrap"><thead class="sticky top-0 bg-stone-100"><tr><th class="p-2">Use</th><th class="p-2">Product</th><th class="p-2">Batch</th><th class="p-2">Expiry</th><th class="p-2">Total Qty</th><th class="p-2">Pack Size</th><th class="p-2">Cartons / Loose</th><th class="p-2">Trade Price</th><th class="p-2">Retail Price</th><th class="p-2">Status</th></tr></thead><tbody id="invoiceReviewBody"></tbody></table></div>
+      </div><div class="flex flex-wrap justify-between items-center gap-3 p-4 border-t bg-white"><p class="text-xs text-stone-500">Missing pack sizes must be entered or marked Loose Only.</p><button id="invoiceAddSelected" class="bg-amber-600 text-white px-4 py-2 rounded-md text-sm font-semibold">Add Selected to Labels</button></div>
+    </section>
 
     <!-- Toast Notification -->
     <!-- macOS-style Calculators Popup -->
