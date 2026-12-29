@@ -2026,6 +2026,8 @@ async function loadInvoicePackSizes(company) {
 function openInvoiceImportPicker() { document.getElementById('importPurchaseInvoice').click(); }
 async function handlePurchaseInvoiceFile(event) {
     const file = event.target.files && event.target.files[0]; event.target.value = ''; if (!file) return;
+    // Require a fresh manual receive date for every uploaded invoice.
+    document.getElementById('invoiceStockReceiveDate').value = '';
     if (!/\.xlsx$/i.test(file.name)) { showToast('Please select a .xlsx invoice file.', 'error'); return; }
     try {
         const wb = XLSX.read(await file.arrayBuffer(), {type:'array', cellDates:true});
