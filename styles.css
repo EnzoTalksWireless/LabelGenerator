@@ -78,6 +78,39 @@ input, button {
     font-weight: 600;
 }
 
+/* Preview typography/layout repair: keep every field readable inside the 4:3 label */
+.preview-label {
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 5px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-evenly;
+    align-items: center;
+    gap: 1px;
+    font-size: clamp(8px, 0.58rem, 10px);
+    line-height: 1.05;
+    text-align: center;
+}
+.preview-label > div { width: 100%; min-width: 0; flex: 0 0 auto; overflow-wrap: anywhere; }
+.preview-label .product-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    white-space: normal;
+    line-height: 1.05;
+    max-height: 2.1em;
+    font-size: 1.05em;
+}
+.preview-label .strength,
+.preview-label .date,
+.preview-label .quantity,
+.preview-label .batch,
+.preview-label .expiry,
+.preview-label .price { line-height: 1.05; font-size: 0.96em; }
+.preview-label.empty { display: flex; align-items: center; justify-content: center; }
+
 /* Empty state for preview */
 .preview-label.empty {
     border-style: dashed;
@@ -373,3 +406,87 @@ input:disabled {
 /* Purchase invoice review modal */
 #invoiceReviewModal input:focus-visible,#invoiceReviewModal button:focus-visible,#invoiceReviewModal select:focus-visible{outline:2px solid #d97706;outline-offset:2px}
 @media(max-width:640px){#invoiceReviewModal{inset:.35rem}}
+
+/* ===== Theme: dock-floor ledger (visual only) ===== */
+:root{--ink:#14181c;--paper:#fff;--floor:#e9ebe6;--line:#c9cdc5;--mute:#5d655f;--accent:#ff5a1f}
+html,body{background:var(--floor)}
+body{color:var(--ink);font-family:'IBM Plex Sans',system-ui,sans-serif}
+.app-shell{display:grid;gap:16px;grid-template-columns:minmax(0,1fr);max-width:1440px;margin:auto;padding:16px 16px 96px;align-items:start}
+@media(min-width:1100px){
+ .app-shell{grid-template-columns:minmax(0,7fr) minmax(0,5fr);grid-template-rows:auto auto 1fr}
+ .masthead{grid-column:1/-1}.p-form,.p-list{grid-column:1}
+ .p-preview{grid-column:2;grid-row:2/span 2;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
+}
+.masthead{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between;background:var(--ink);color:#fff;padding:20px 24px;border-radius:4px;border-bottom:8px solid;border-image:repeating-linear-gradient(-45deg,var(--accent) 0 12px,var(--ink) 12px 24px) 8}
+.masthead h1{font:800 clamp(28px,4vw,44px)/1 'Barlow Condensed',sans-serif;text-transform:uppercase}
+.masthead h1 em{font-style:normal;color:var(--accent)}
+.masthead p{font-size:13px;color:#b8c0ba;margin-top:4px}
+.masthead .credit{border:1px solid #4a524c;color:#fff;padding:4px 10px;border-radius:2px;font-weight:600}
+body .app-shell .panel{margin:0;background:var(--paper);border:1px solid var(--line);border-radius:4px;box-shadow:none;padding:20px}
+body .panel h2{font:800 22px 'Barlow Condensed',sans-serif;text-transform:uppercase;color:var(--ink);border-color:var(--line)}
+body .panel label,body #passwordModal label,body #calculatorsPopup label{color:var(--mute);font-weight:500}
+body input:not([type=checkbox]):not([type=file]),body select{min-height:40px;background:#fbfcfa;border:1px solid var(--line);border-radius:3px;color:var(--ink)}
+body input:not([type=checkbox]):focus,body select:focus,body input[type=number]:focus,body #looseQty:focus{border-color:var(--ink);box-shadow:0 0 0 3px rgba(255,90,31,.35);outline:none}
+body select:disabled,body input:disabled{background:#eef0eb;color:#8b928c}
+body input[type=checkbox]:not(.toggle-checkbox){accent-color:var(--accent)}
+body .toggle-checkbox:checked{border-color:var(--ink)!important}
+body .toggle-checkbox:checked+.toggle-label{background:var(--accent)}
+body button{border-radius:3px}
+button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+/* primary / secondary actions */
+body #labelForm button[type=submit],body #generatePdfBtn,body #verifyPasswordBtn,body #invoiceAddSelected{background:var(--accent);color:var(--ink);font-weight:600;min-height:40px}
+body #labelForm button[type=submit]:hover,body #generatePdfBtn:hover:enabled,body #verifyPasswordBtn:hover,body #invoiceAddSelected:hover{background:#ff7a47}
+body #labelForm button[type=submit].bg-blue-600{background:var(--ink);color:#fff}
+body #generateExcelBtn,body #openInvoiceImportButton{background:var(--ink);color:#fff}
+body #saveLabelsBtn,body #loadLabelsBtn,body #settingsBtn{background:#fff;color:var(--ink);border:1px solid var(--ink)}
+body .p-list .grid.lg\:grid-cols-3{grid-template-columns:minmax(0,1fr)}
+body .p-list .lg\:col-span-2{grid-column:auto}
+body #labelList{max-height:320px}
+body .label-card{background:#fbfcfa;border-color:var(--line);border-left:5px solid var(--ink)}
+body .label-card.editing{border-left-color:var(--accent);background:#fff3ee;box-shadow:0 0 0 2px var(--accent)}
+body #previewGrid{background:var(--floor);border-color:var(--line);padding:10px}
+body .preview-label{border-color:var(--ink);color:var(--ink);text-align:center}
+body .preview-label *{color:var(--ink)}
+body .preview-label.empty{border-color:var(--line);background:transparent;color:var(--mute)}
+body #openCalculatorsBtn{background:var(--ink);border-radius:50%;border:2px solid var(--accent)}
+body #calculatorsPopup,body #passwordModal,body #invoiceReviewModal{border-radius:6px;border:2px solid var(--ink)}
+body #toast{border-radius:3px}
+@media(max-width:768px){body .preview-label{aspect-ratio:auto;min-height:104px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:.01ms!important}}
+
+/* ===== Invoice import strip ===== */
+.import-strip{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border:1.5px dashed var(--line);border-radius:4px;padding:10px 12px;margin-bottom:14px;background:#fbfcfa;transition:border-color .2s}
+.import-strip:hover{border-color:var(--accent)}
+.import-strip strong,.import-strip span{display:block;font-size:13px}
+.import-strip span{font-size:12px;color:var(--mute)}
+body .import-btn{background:var(--ink);color:#fff;font:600 12px 'IBM Plex Sans',sans-serif;padding:9px 14px}
+
+/* ===== Motion ===== */
+@keyframes rise{from{opacity:0;transform:translateY(16px)}}
+@keyframes drop{from{opacity:0;transform:translateY(-20px)}}
+@keyframes pop{from{opacity:0;transform:scale(.9)}}
+@keyframes fade{from{opacity:0}}
+@keyframes stripes{to{background-position:34px 0}}
+@keyframes ring{0%{box-shadow:0 0 0 0 rgba(255,90,31,.6)}70%,100%{box-shadow:0 0 0 14px rgba(255,90,31,0)}}
+.masthead{position:relative;animation:drop .5s ease backwards;border-image:none;border-bottom:0;padding-bottom:28px}
+.masthead::after{content:"";position:absolute;left:0;right:0;bottom:0;height:8px;background:repeating-linear-gradient(-45deg,var(--accent) 0 12px,var(--ink) 12px 24px);background-size:34px 100%;animation:stripes 1.2s linear infinite}
+.p-form{animation:rise .5s .1s ease backwards}
+.p-list{animation:rise .5s .2s ease backwards}
+.p-preview{animation:rise .5s .3s ease backwards}
+#labelForm>div{animation:rise .4s ease backwards}
+#labelForm>div:nth-child(1){animation-delay:.2s}#labelForm>div:nth-child(2){animation-delay:.27s}#labelForm>div:nth-child(3){animation-delay:.34s}
+.label-card{animation:rise .3s ease backwards}
+.preview-label{animation:pop .3s ease backwards;transition:transform .2s,box-shadow .2s}
+.preview-label:nth-child(3n+2){animation-delay:.05s}.preview-label:nth-child(3n){animation-delay:.1s}
+.preview-label:not(.empty):hover{transform:translateY(-3px);box-shadow:0 6px 14px rgba(0,0,0,.15)}
+body button{transition:transform .15s,box-shadow .2s,background-color .2s,opacity .2s}
+body button:hover:enabled:not(#closePopupBtn):not(#minimizePopupBtn):not(#maximizePopupBtn):not(.delete-btn):not(.edit-btn):not(#openCalculatorsBtn){transform:translateY(-2px);box-shadow:0 5px 12px rgba(20,24,28,.18)}
+body button:active:enabled{transform:scale(.97)}
+body input,body select{transition:border-color .2s,box-shadow .2s,background-color .2s}
+#openCalculatorsBtn{animation:ring 2.4s ease-out infinite}
+#settingsDropdown:not(.hidden),#receivedDateSection:not(.hidden){animation:pop .2s ease}
+#invoiceReviewBackdrop:not(.hidden){animation:fade .25s}
+#invoiceReviewModal:not(.hidden){animation:rise .3s ease}
+#invoiceReviewBody tr{animation:fade .3s}
+#labelCount{display:inline-block}
+@media(prefers-reduced-motion:reduce){*,*::after{animation:none!important}}

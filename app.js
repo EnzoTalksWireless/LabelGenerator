@@ -1389,12 +1389,11 @@ function updatePreviewGrid() {
             const { name, strength } = splitProductStrength(label.product_name);
             const qtyDisplay = formatQuantity(label);
             const div = document.createElement('div');
-            div.className = 'preview-label p-2';
+            div.className = 'preview-label';
             div.innerHTML = `
-                <div class="product-name truncate">${escapeHtml(name)}</div>
-                ${strength ? `<div class="strength">${escapeHtml(strength)}</div>` : '<div>&nbsp;</div>'}
-                ${label.received_date ? `<div class="date">(${escapeHtml(label.received_date)})</div>` : '<div>&nbsp;</div>'}
-                <div>&nbsp;</div>
+                <div class="product-name">${escapeHtml(name)}</div>
+                ${strength ? `<div class="strength">${escapeHtml(strength)}</div>` : ''}
+                ${label.received_date ? `<div class="date">(${escapeHtml(label.received_date)})</div>` : ''}
                 <div class="quantity">${qtyDisplay}</div>
                 <div class="batch">B=${escapeHtml(label.batch)}</div>
                 <div class="expiry">${escapeHtml(label.expiry)}</div>
