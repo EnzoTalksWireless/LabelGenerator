@@ -7,31 +7,24 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-    <link rel="stylesheet" href="styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css?v=3">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script defer src="https://cdn.vercel-insights.com/v1/script.js"></script>
 </head>
 <body class="bg-stone-100 min-h-screen">
-    <div class="container mx-auto max-w-5xl p-4">
+    <div class="app-shell">
         <!-- Header -->
-        <header class="bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 text-white p-4 md:p-5 rounded-xl shadow-xl mb-6 border-b-4 border-yellow-400">
-            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2 md:gap-0">
-                <div>
-                    <h1 class="text-xl md:text-3xl font-extrabold tracking-tight drop-shadow-md">
-                        <span class="text-yellow-300">Warehouse</span> Stock Label Generator
-                    </h1>
-                    <p class="text-indigo-100 text-xs md:text-sm mt-1 font-medium">Create and print inventory labels</p>
-                </div>
-                <div class="text-left md:text-right">
-                    <p class="text-yellow-300 text-xs md:text-sm font-bold bg-black/20 px-2 py-1 rounded-full inline-block whitespace-nowrap">Made By Hamza</p>
-                </div>
-            </div>
+        <header class="masthead">
+            <div><h1>Warehouse Stock <em>Label Generator</em></h1><p>Create and print inventory labels</p></div>
+            <p class="credit">Made By Hamza</p>
         </header>
 
         <!-- Horizontal Form Section -->
-        <div class="bg-stone-50 rounded-lg shadow-md p-4 mb-6 border border-stone-200">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-3"><h2 class="text-lg font-semibold text-stone-700 border-b border-stone-200 pb-2 flex-1">Label Details</h2><input type="file" id="importPurchaseInvoice" accept=".xlsx" class="hidden"><button type="button" id="openInvoiceImportButton" class="bg-emerald-700 text-white py-1.5 px-3 rounded-md text-xs font-semibold hover:bg-emerald-800">Import Invoice (.xlsx)</button></div>
-            
+        <div class="panel p-form bg-stone-50 rounded-lg shadow-md p-4 mb-6 border border-stone-200">
+            <h2 class="text-lg font-semibold border-b pb-2 mb-3">Label Details</h2>
+            <div class="import-strip"><div><strong>Have a purchase invoice?</strong><span>Import the Excel file, or enter one label below.</span></div><input type="file" id="importPurchaseInvoice" accept=".xlsx" class="hidden"><button type="button" id="openInvoiceImportButton" class="import-btn">Import Invoice (.xlsx)</button></div>
+
             <form id="labelForm" class="space-y-3">
                 <!-- Row 1: Company, Product, Date (flexible grid) -->
                 <div id="row1Container" class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -174,7 +167,7 @@
         </div>
 
         <!-- Label List Section (Below Form) -->
-        <div class="bg-stone-50 rounded-lg shadow-md p-4 mb-6 border border-stone-200">
+        <div class="panel p-list bg-stone-50 rounded-lg shadow-md p-4 mb-6 border border-stone-200">
             <div class="flex justify-between items-center mb-3 border-b border-stone-200 pb-2">
                 <h2 class="text-lg font-semibold text-stone-700">Labels (<span id="labelCount">0</span>)</h2>
                 <div class="flex gap-2">
@@ -221,7 +214,7 @@
         </div>
 
         <!-- Label Preview Section -->
-        <div class="mt-6 bg-stone-50 rounded-lg shadow-md p-6 border border-stone-200">
+        <div class="panel p-preview mt-6 bg-stone-50 rounded-lg shadow-md p-6 border border-stone-200">
             <h2 class="text-lg font-semibold mb-4 text-stone-700 border-b border-stone-200 pb-2">Label Preview (A4 - 3x5 Grid)</h2>
             <div id="previewGrid" class="grid grid-cols-2 md:grid-cols-3 gap-2 max-w-3xl mx-auto bg-white p-2 md:p-4 rounded border border-stone-200">
                 <!-- Preview labels will be rendered here -->
