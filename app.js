@@ -2026,6 +2026,8 @@ async function loadInvoicePackSizes(company) {
 function openInvoiceImportPicker() { document.getElementById('importPurchaseInvoice').click(); }
 async function handlePurchaseInvoiceFile(event) {
     const file = event.target.files && event.target.files[0]; event.target.value = ''; if (!file) return;
+    // Require a fresh manual receive date for every uploaded invoice.
+    document.getElementById('invoiceStockReceiveDate').value = '';
     if (!/\.xlsx$/i.test(file.name)) { showToast('Please select a .xlsx invoice file.', 'error'); return; }
     try {
         const wb = XLSX.read(await file.arrayBuffer(), {type:'array', cellDates:true});
@@ -2115,6 +2117,10 @@ function handleInvoiceReviewChange(e) {
 async function approveInvoiceImport() {
     const company=document.getElementById('invoiceCompany').value.trim()||document.getElementById('invoiceCustomCompany').value.trim();
     if(!company){showToast('Select or enter a company.','error');return;}
+    const dateValue=document.getElementById('invoiceStockReceiveDate').value;
+    if(!dateValue){showToast('Select the Stock Receive Date before importing.','error');document.getElementById('invoiceStockReceiveDate').focus();return;}
+    const [receiveYear,receiveMonth,receiveDay]=dateValue.split('-');
+    const receivedDate=[receiveDay,receiveMonth,receiveYear.slice(-2)].join('-');
     const selected=invoiceImportRows.filter(r=>r.selected); if(!selected.length){showToast('Select at least one row.','error');return;}
     if(selected.some(r=>r.productCode&&!r.databaseProductName)){showToast('A product code was not found in the selected company. Check the product code in Supabase before importing.','error');return;}
     if(selected.some(r=>!r.looseOnly&&!(+r.packSize>0))){showToast('Enter a pack size or mark the row Loose Only.','error');return;}
@@ -2123,7 +2129,7 @@ async function approveInvoiceImport() {
         await addCompanyToDB(company); const additions=[];
         for(const r of selected){
             await addProductToDB(company,r.productName); const q=invoiceQty(r), p=r.looseOnly?0:+r.packSize;
-            additions.push({company_name:company,product_name:r.productName,received_date:'',cartons:r.looseOnly?0:Math.floor(q/p),pack_size:p,loose_pieces:r.looseOnly?q:q%p,batch:r.batch,expiry:r.expiry,price:Math.max(0,invoiceNumber(r.retailPrice))});
+            additions.push({company_name:company,product_name:r.productName,received_date:receivedDate,cartons:r.looseOnly?0:Math.floor(q/p),pack_size:p,loose_pieces:r.looseOnly?q:q%p,batch:r.batch,expiry:r.expiry,price:Math.max(0,invoiceNumber(r.retailPrice))});
         }
         if(document.getElementById('invoiceSavePackSizes').checked){
             if(STORAGE_MODE !== 'supabase' || typeof isSupabaseReady !== 'function' || !isSupabaseReady()) {
